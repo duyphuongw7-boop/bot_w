@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trading Bot Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        /* Tùy chỉnh thanh cuộn cho logs */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #1f2937; }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+        .log-container { font-family: 'Courier New', Courier, monospace; }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 font-sans antialiased h-screen flex flex-col">
+
+    <nav class="bg-gray-800 border-b border-gray-700 p-4 shadow-md flex justify-between items-center">
+        <div class="flex items-center space-x-3">
+            <i class="fa-solid fa-robot text-blue-500 text-2xl"></i>
+            <h1 class="text-xl font-bold uppercase tracking-wider">Algo Trading Bot Dashboard</h1>
+        </div>
+        <div class="flex items-center space-x-4">
+            <div class="flex items-center space-x-2">
+                <span class="text-sm text-gray-400">Trạng thái:</span>
+                <span id="status-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-gray-700 text-gray-300">
+                    <i class="fa-solid fa-spinner fa-spin mr-1"></i> Đang tải...
+                </span>
+            </div>
+            <button onclick="toggleKillSwitch()" id="btn-kill-switch" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded shadow-lg font-bold transition-colors">
+                <i class="fa-solid fa-power-off mr-2"></i> KILL SWITCH
+            </button>
+        </div>
+    </nav>
+
+    <div class="flex-1 overflow-y-auto p-4 md:p-6 space-y-6">
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+            <div class="bg-gray-800 p-5 rounded-xl shadow-lg border border-gray-700">
+                <p class="text-sm text-gray-400 font-semibold mb-1">Tổng PnL (USDT)</p>
+                <h2 id="total-pnl" class="text-3xl font-bold text-gray-100">0.00</h2>
+            </div>
+            <div class="bg-gray-800 p-5 rounded-xl shadow-lg border border-gray-700">
+                <p class="text-sm text-gray-400 font-semibold mb-1">Win Rate</p>
+                <div class="flex items-end space-x-2">
+                    <h2 id="win-rate" class="text-3xl font-bold text-blue-400">0%</h2>
+                    <p id="profit-factor" class="text-sm text-gray-500 mb-1">PF: 0.00</p>
+                </div>
+            </div>
+            <div class="bg-gray-800 p-5 rounded-xl shadow-lg border border-gray-700">
+                <p class="text-sm text-gray-400 font-semibold mb-1">Vị Thế Hiện Tại</p>
+                <h2 id="current-position" class="text-3xl font-bold text-gray-500">NONE</h2>
+            </div>
+            <div class="bg-gray-800 p-5 rounded-xl shadow-lg border border-gray-700">
+                <p class="text-sm text-gray-400 font-semibold mb-1">Tổng Số Lệnh</p>
+                <h2 id="total-trades" class="text-3xl font-bold text-gray-100">0</h2>
+                <div class="flex space-x-2 mt-2 text-xs font-semibold">
+                    <span id="win-count" class="text-green-500">W: 0</span>
+                    <span id="loss-count" class="text-red-500">L: 0</span>
+                    <span id="be-count" class="text-gray-400">BE: 0</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <div class="bg-gray-800 p-5 rounded-xl shadow-lg border border-gray-700">
+                <h3 class="text-lg font-bold mb-4 border-b border-gray-700 pb-2"><i class="fa-solid fa-chart-pie mr-2"></i>Thống Kê Chi Tiết</h3>
+                <ul class="space-y-3 text-sm">
+                    <li class="flex justify-between"><span class="text-gray-400">Max Drawdown:</span> <span id="max-drawdown" class="font-bold text-red-400">0.00</span></li>
+                    <li class="flex justify-between"><span class="text-gray-400">Chuỗi Thua Kỷ Lục:</span> <span id="max-loss-streak" class="font-bold text-gray-100">0</span></li>
+                    <li class="flex justify-between"><span class="text-gray-400">Trung Bình Lãi (Avg Win):</span> <span id="avg-win" class="font-bold text-green-400">0.00</span></li>
+                    <li class="flex justify-between"><span class="text-gray-400">Trung Bình Lỗ (Avg Loss):</span> <span id="avg-loss" class="font-bold text-red-400">0.00</span></li>
+                </ul>
+            </div>
+
+            <div class="bg-gray-800 p-5 rounded-xl shadow-lg border border-gray-700 lg:col-span-2 overflow-x-auto">
+                <h3 class="text-lg font-bold mb-4 border-b border-gray-700 pb-2"><i class="fa-solid fa-wave-square mr-2"></i>Trạng Thái Chỉ Báo</h3>
+                <table class="min-w-full text-sm text-left">
+                    <thead class="text-gray-400 uppercase bg-gray-700">
+                        <tr>
+                            <th class="px-4 py-2 rounded-tl">Timeframe</th>
+                            <th class="px-4 py-2">MACD Diff</th>
+                            <th class="px-4 py-2">Trend MACD</th>
+                            <th class="px-4 py-2">Stoch RSI (K / D)</th>
+                            <th class="px-4 py-2 rounded-tr">Tín Hiệu</th>
+                        </tr>
+                    </thead>
+                    <tbody id="indicators-tbody" class="divide-y divide-gray-700">
+                        <tr><td colspan="5" class="px-4 py-2 text-center text-gray-500">Đang tải dữ liệu...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 pb-6">
+            
+            <div class="bg-gray-800 p-5 rounded-xl shadow-lg border border-gray-700 flex flex-col h-96">
+                <h3 class="text-lg font-bold mb-4 border-b border-gray-700 pb-2"><i class="fa-solid fa-list-check mr-2"></i>Lịch Sử Lệnh (Trade Ledger)</h3>
+                <div class="overflow-y-auto flex-1 pr-2">
+                    <table class="min-w-full text-sm text-left">
+                        <thead class="text-gray-400 uppercase bg-gray-700 sticky top-0">
+                            <tr>
+                                <th class="px-3 py-2">Thời gian</th>
+                                <th class="px-3 py-2">Chiều</th>
+                                <th class="px-3 py-2">Net PnL</th>
+                                <th class="px-3 py-2">Lý do</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trade-history-tbody" class="divide-y divide-gray-700">
+                            </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 p-5 rounded-xl shadow-lg border border-gray-700 flex flex-col h-96">
+                <h3 class="text-lg font-bold mb-4 border-b border-gray-700 pb-2"><i class="fa-solid fa-terminal mr-2"></i>System Logs</h3>
+                <div id="logs-container" class="bg-black p-3 rounded flex-1 overflow-y-auto log-container text-sm text-green-400 space-y-1">
+                    </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // Hàm định dạng số
+        function formatNumber(num, decimals = 4) {
+            return parseFloat(num).toFixed(decimals);
+        }
+
+        // Format thời gian
+        function formatTime(timestamp) {
+            const date = new Date(timestamp);
+            return date.toLocaleString('vi-VN', {
+                hour: '2-digit', minute: '2-digit', second: '2-digit',
+                day: '2-digit', month: '2-digit'
+            });
+        }
+
+        // Gọi API cập nhật giao diện
+        async function fetchStats() {
+            try {
+                const response = await fetch('/api/stats');
+                const data = await response.json();
+
+                // 1. Cập nhật Key Metrics
+                const pnlEl = document.getElementById('total-pnl');
+                pnlEl.textContent = formatNumber(data.total_pnl, 2);
+                pnlEl.className = `text-3xl font-bold ${data.total_pnl > 0 ? 'text-green-500' : (data.total_pnl < 0 ? 'text-red-500' : 'text-gray-100')}`;
+
+                document.getElementById('win-rate').textContent = `${data.win_rate}%`;
+                document.getElementById('profit-factor').textContent = `PF: ${data.profit_factor}`;
+                
+                const posEl = document.getElementById('current-position');
+                posEl.textContent = data.position;
+                posEl.className = `text-3xl font-bold ${data.position === 'LONG' ? 'text-green-500' : (data.position === 'SHORT' ? 'text-red-500' : 'text-gray-500')}`;
+
+                document.getElementById('total-trades').textContent = data.total_trades;
+                document.getElementById('win-count').textContent = `W: ${data.winning_trades}`;
+                document.getElementById('loss-count').textContent = `L: ${data.losing_trades}`;
+                document.getElementById('be-count').textContent = `BE: ${data.break_even_trades}`;
+
+                // 2. Cập nhật Advanced Stats
+                document.getElementById('max-drawdown').textContent = formatNumber(data.max_drawdown, 2);
+                document.getElementById('max-loss-streak').textContent = data.max_consecutive_losses;
+                document.getElementById('avg-win').textContent = formatNumber(data.avg_win, 2);
+                document.getElementById('avg-loss').textContent = formatNumber(data.avg_loss, 2);
+
+                // 3. Trạng thái Bot & Kill Switch
+                const statusBadge = document.getElementById('status-badge');
+                if (data.kill_switch_active) {
+                    statusBadge.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i> KHẨN CẤP (DỪNG)`;
+                    statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold bg-red-900 text-red-300 border border-red-700";
+                    document.getElementById('btn-kill-switch').innerHTML = `<i class="fa-solid fa-play mr-2"></i> KHÔI PHỤC BOT`;
+                    document.getElementById('btn-kill-switch').className = "bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded shadow-lg font-bold transition-colors";
+                } else {
+                    statusBadge.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> HOẠT ĐỘNG`;
+                    statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold bg-green-900 text-green-300 border border-green-700";
+                    document.getElementById('btn-kill-switch').innerHTML = `<i class="fa-solid fa-power-off mr-2"></i> KILL SWITCH`;
+                    document.getElementById('btn-kill-switch').className = "bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded shadow-lg font-bold transition-colors";
+                }
+
+                // 4. Cập nhật bảng Chỉ báo
+                const indTbody = document.getElementById('indicators-tbody');
+                if (Object.keys(data.indicators).length > 0) {
+                    indTbody.innerHTML = '';
+                    ['4h', '1d', '1w'].forEach(tf => {
+                        const ind = data.indicators[tf];
+                        if(!ind) return;
+                        
+                        const isMacdUp = ind.macd_t0 > ind.macd_t1;
+                        const macdColor = isMacdUp ? 'text-green-400' : 'text-red-400';
+                        const macdIcon = isMacdUp ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down';
+                        
+                        const isKAboveD = ind.stoch_k_t0 > ind.stoch_d_t0;
+                        const stochColor = isKAboveD ? 'text-green-400' : 'text-red-400';
+
+                        let signal = "NEUTRAL";
+                        let sigClass = "text-gray-400";
+                        if (isMacdUp && isKAboveD) { signal = "BULLISH"; sigClass = "text-green-500 font-bold"; }
+                        else if (!isMacdUp && !isKAboveD) { signal = "BEARISH"; sigClass = "text-red-500 font-bold"; }
+
+                        indTbody.innerHTML += `
+                            <tr class="hover:bg-gray-700/50">
+                                <td class="px-4 py-3 font-bold uppercase">${tf}</td>
+                                <td class="px-4 py-3 ${ind.macd_t0 > 0 ? 'text-green-400' : 'text-red-400'}">${formatNumber(ind.macd_t0)}</td>
+                                <td class="px-4 py-3 ${macdColor}"><i class="fa-solid ${macdIcon} mr-1"></i>${isMacdUp ? 'Tăng' : 'Giảm'}</td>
+                                <td class="px-4 py-3 ${stochColor}">${formatNumber(ind.stoch_k_t0, 1)} / ${formatNumber(ind.stoch_d_t0, 1)}</td>
+                                <td class="px-4 py-3 ${sigClass}">${signal}</td>
+                            </tr>
+                        `;
+                    });
+                }
+
+                // 5. Cập nhật Trade History
+                const tradeTbody = document.getElementById('trade-history-tbody');
+                tradeTbody.innerHTML = '';
+                if (data.trade_history && data.trade_history.length > 0) {
+                    // Đảo ngược mảng để lệnh mới nhất lên đầu
+                    const reversedHistory = [...data.trade_history].reverse();
+                    reversedHistory.forEach(trade => {
+                        const pnlColor = trade.net_pnl > 0 ? 'text-green-400' : (trade.net_pnl < 0 ? 'text-red-400' : 'text-gray-400');
+                        const sideColor = trade.side === 'LONG' ? 'text-green-500' : 'text-red-500';
+                        
+                        tradeTbody.innerHTML += `
+                            <tr class="hover:bg-gray-700/50 border-t border-gray-800">
+                                <td class="px-3 py-2 whitespace-nowrap">${formatTime(trade.close_time)}</td>
+                                <td class="px-3 py-2 font-bold ${sideColor}">${trade.side}</td>
+                                <td class="px-3 py-2 font-bold ${pnlColor}">${formatNumber(trade.net_pnl)}</td>
+                                <td class="px-3 py-2 text-xs text-gray-400 truncate max-w-[150px]" title="${trade.reason}">${trade.reason}</td>
+                            </tr>
+                        `;
+                    });
+                } else {
+                    tradeTbody.innerHTML = `<tr><td colspan="4" class="px-3 py-4 text-center text-gray-500">Chưa có lệnh nào được đóng</td></tr>`;
+                }
+
+                // 6. Cập nhật Logs
+                const logsContainer = document.getElementById('logs-container');
+                const isScrolledToBottom = logsContainer.scrollHeight - logsContainer.clientHeight <= logsContainer.scrollTop + 10;
+                
+                logsContainer.innerHTML = data.logs.map(log => `<div>${log}</div>`).join('');
+                
+                // Tự động cuộn xuống cuối nếu người dùng đang ở cuối
+                if (isScrolledToBottom) {
+                    logsContainer.scrollTop = logsContainer.scrollHeight;
+                }
+
+            } catch (error) {
+                console.error("Lỗi khi fetch dữ liệu:", error);
+                document.getElementById('status-badge').innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i> Mất Kết Nối API`;
+                document.getElementById('status-badge').className = "px-3 py-1 rounded-full text-xs font-bold bg-red-900 text-red-300 border border-red-700";
+            }
+        }
+
+        // Xử lý nút Kill Switch
+        async function toggleKillSwitch() {
+            const { value: password } = await Swal.fire({
+                title: 'Kích Hoạt / Hủy Kill Switch',
+                input: 'password',
+                inputLabel: 'Vui lòng nhập mật khẩu quản trị',
+                inputPlaceholder: 'Nhập mật khẩu...',
+                inputAttributes: {
+                    maxlength: "20",
+                    autocapitalize: "off",
+                    autocorrect: "off"
+                },
+                background: '#1f2937',
+                color: '#fff',
+                showCancelButton: true,
+                confirmButtonText: 'Xác nhận',
+                cancelButtonText: 'Hủy',
+                confirmButtonColor: '#ef4444',
+            });
+
+            if (password) {
+                try {
+                    const response = await fetch('/api/kill-switch', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ password: password })
+                    });
+                    
+                    const result = await response.json();
+                    
+                    if (result.success) {
+                        Swal.fire({
+                            title: 'Thành công!',
+                            text: result.kill_switch_active ? 'ĐÃ BẬT Kill Switch và Đóng lệnh!' : 'ĐÃ TẮT Kill Switch, Bot tiếp tục chạy.',
+                            icon: 'success',
+                            background: '#1f2937',
+                            color: '#fff',
+                            timer: 2000,
+                            showConfirmButton: false
+                        });
+                        fetchStats(); // Cập nhật lại UI ngay lập tức
+                    } else {
+                        Swal.fire({
+                            title: 'Thất bại!',
+                            text: result.message || 'Mật khẩu không đúng.',
+                            icon: 'error',
+                            background: '#1f2937',
+                            color: '#fff'
+                        });
+                    }
+                } catch (error) {
+                    Swal.fire({
+                        title: 'Lỗi mạng!',
+                        text: 'Không thể kết nối đến server.',
+                        icon: 'error',
+                        background: '#1f2937',
+                        color: '#fff'
+                    });
+                }
+            }
+        }
+
+        // Chạy fetchStats mỗi 2 giây
+        setInterval(fetchStats, 2000);
+        // Chạy lần đầu ngay khi load
+        fetchStats();
+    </script>
+</body>
+</html>
